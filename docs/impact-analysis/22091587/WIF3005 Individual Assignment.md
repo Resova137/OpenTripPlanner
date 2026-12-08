@@ -9,7 +9,7 @@
 **Now:** A passenger can be refused a ticket that is valid for their bus company because the system wrongly thinks the bus company does not match the ticket.<br>
 **After:** The system compares the full bus company ID (feed + ID) correctly so agency-specific tickets are offered to the right trips.
 
-**Type: Corrective.** The system already promises agency-specific tickets but gives the wrong result so this is a fault being fixed. It is not adaptive as nothing in the environment changes, not perfective as no new feature and not preventive as the fault already affects the result..<br>
+**Type: Corrective.** The system already promises agency-specific tickets but gives the wrong result so this is a fault being fixed. It is not adaptive as nothing in the environment changes, not perfective as no new feature and not preventive as the fault already affects the result.<br>
 **Evidence:** HSLFareService.java lines 75, 86 and 164 compare agency IDs with `!=` which compares object references, not the text.
 
 ### A2. Position impact analysis in the maintenance process
@@ -23,16 +23,16 @@
 | Set | Definition | My CR |
 | :---: | --- | --- |
 | SIS | What I expect to change directly, found first. | HSLFareService, FareRuleSet. |
-| CIS | SIS plus everything that may be affected through dependencies. | The 14 rows in the B3 table. |
+| CIS | SIS plus everything that may be affected through dependencies. | The 12 rows in the B3 table. |
 | DIS | Affected parts that were not in the CIS, found later. | GTFS agency.txt test data |
 | AIS | What really changes after the work | HSLFareService, FareRuleSet, HSLFareServiceTest, FareRuleSetTest, agency.txt test data. |
-| FPIS | Predicted but not really affected. | AtlantaFareService, OrcaFareService, TicketTypeImpl and the "Retest" rows if retesting shows no change. |
+| FPIS | Items that were predicted (in the CIS or DIS) but were not actually modified, including the "retest only" items. | DefaultFareService, HSLFareServiceFactory, AtlantaFareService, OrcaFareService, TicketTypeImpl, FaresConfiguration, ItineraryFareDataLoader, LegImpl (the 8 "retest only" rows of the B3 table). |
 
 ### A4. Traceability versus dependency analysis
 
 Traceability analysis follows links between different artifacts across the lifecycle, example requirement → design → code → test case to find which artifacts are affected by a change. Dependency analysis follows links between program entities inside the code, such as calls, data use, control flow and inheritance to find which parts of the program are affected.
 
-I mainly use dependency analysis. OTP has no requirements document linked to HSLFareService,, so there are no requirement → code → test links to follow. What I have is the source code and git history, so I follow calls, inheritance (HSLFareService extends DefaultFareService) and shared data (FareRuleSet). The only weak "trace" is the naming link HSLFareService ↔ HSLFareServiceTest.
+I mainly use dependency analysis. OTP has no requirements document linked to HSLFareService, so there are no requirement → code → test links to follow. What I have is the source code and git history, so I follow calls, inheritance (HSLFareService extends DefaultFareService) and shared data (FareRuleSet). The only weak "trace" is the naming link HSLFareService ↔ HSLFareServiceTest.
 
 ---
 
@@ -44,7 +44,7 @@ I mainly use dependency analysis. OTP has no requirements document linked to HSL
 **Path:** `application/src/ext/java/org/opentripplanner/ext/fares/service/gtfs/v1/custom/HSLFareService.java`<br>
 **Class method:** `getBestFareAndId(FareType, List<Leg>, Collection<FareRuleSet>)`
 
-**Change A (line 75):** Fix the wrong `!=` agency check in 3 places:
+**Change A (line 75):** Fix the wrong `!=` check that compares the agencies of two legs:
 
 Code now:
 
@@ -54,7 +54,7 @@ agency = leg.agency().getId().getId().toString();
 } else if (agency != leg.agency().getId().getId().toString()) {
 ```
 
-This compares the agency of one leg with the agency of the next leg, to decide if the whole trip uses a single agency (singleAgency). This check itself does not involve FareRuleSet, so it does not use the new helper. [FIXED] However, the same agency variable is reused at line 164, where it is compared with the fare rule's agency, so Change A and Change B are linked: once agency is a FeedScopedId, line 164 can pass it straight to the new helper. Fix: change agency from String to FeedScopedId and compare with equals():
+This compares the agency of one leg with the agency of the next leg, to decide if the whole trip uses a single agency (singleAgency). This check itself does not involve FareRuleSet, so it does not use the new helper. However, the same agency variable is reused at line 164, where it is compared with the fare rule's agency, so Change A and Change B are linked: once agency is a FeedScopedId, line 164 can pass it straight to the new helper. Fix: change agency from String to FeedScopedId and compare with equals():
 
 ```java
 FeedScopedId agency = null;
@@ -131,7 +131,7 @@ This shows the full history of the file, including the time before it was moved.
   co-change
 </p>
 
-This counts which files changed in the same commits as HSLFareService. The same class appears under 3 paths (HSLFareServiceImpl.java 24, impl/HSLFareService.java 7, service/gtfs/v1/custom/HSLFareService.java 6), which shows the file was renamed and moved. It changes most often with HSLFareServiceTest (12), HSLFareServiceFactory (8) and DefaultFareService (6). It also changes with API classes QueryTypeImpl (7) and GraphQLIntegrationTest (7), which hints that fares reach the GraphQL API. [FIXED] I did not add these two to the CIS as separate rows: the code path to the API is already covered by LegImpl (level 3), and their co-change counts come mostly from large refactoring commits. Other rows are also noisy from big refactoring commits (e.g. DecorateConsolidatedStopNames, SplitEdgeTurnRestrictionsTest).
+This counts which files changed in the same commits as HSLFareService. The same class appears under 3 paths (HSLFareServiceImpl.java 24, impl/HSLFareService.java 7, service/gtfs/v1/custom/HSLFareService.java 6), which shows the file was renamed and moved. It changes most often with HSLFareServiceTest (12), HSLFareServiceFactory (8) and DefaultFareService (6). It also changes with API classes QueryTypeImpl (7) and GraphQLIntegrationTest (7), which hints that fares reach the GraphQL API. I did not add these two to the CIS as separate rows: the code path to the API is already covered by LegImpl (level 3), and their co-change counts come mostly from large refactoring commits. Other rows are also noisy from big refactoring commits (e.g. DecorateConsolidatedStopNames, SplitEdgeTurnRestrictionsTest).
 
 <p align="center">
   <img src="B2_git_blame_cropped.png" alt="git blame -L 70,90" width="720"><br>
@@ -144,18 +144,18 @@ This shows lines 74-75 were last changed by 92cfcc5b9d (Thomas Gran, 2025, "Appl
 
 | Component | Dependency type | Ripple level | How you found it | Action |
 | --- | --- | :---: | --- | --- |
-| HSLFareService | SIS | 0 | Keyword search | Change |
-| FareRuleSet | SIS | 0 | Reading code | Change |
-| DefaultFareService | Inheritance and call getBestFareAndId | 1 | Type hierarchy, call hierarchy, find references | Retest |
-| HSLFareServiceFactory | Creates HSLFareService, calls FareRuleSet.setAgency() | 1 | Find References， co-change | Retest |
-| HSLFareServiceTest | Tests HSLFareService | 1 | Call Hierarchy, co-change (12) | Change |
-| FareRuleSetTest | Tests FareRuleSet | 1 | Find references | Change |
-| AtlantaFareService | Uses FareRuleSet (no agency methods) | 1 | Find references | No change |
-| OrcaFareService | Uses FareRuleSet (no agency methods) | 1 | Find references | No change |
-| TicketTypeImpl | Uses FareRuleSet (only getFareAttribute) | 1 | Find references | No change |
-| FaresConfiguration | CreatesHSLFareServiceFactory for config “hsl” | 2 | Find references on HSLFareServiceFactory | Retest |
-| ItineraryFareDataLoader | Calls fareService::calculateFares | 2 | Find references on calculateFares | Retest |
-| LegImpl | Uses ItineraryFareDataLoader to show fares to the passenger | 2 | Find references on ItineraryFareDataLoader, co-change hint | Retest |
+| HSLFareService | — (SIS); call (calls the new FareRuleSet helper) | 0 | Keyword search | Modify |
+| FareRuleSet | — (SIS) | 0 | Reading code | Modify |
+| DefaultFareService | inheritance (parent of HSLFareService), call (calls getBestFareAndId) | 1 | Type Hierarchy, Call Hierarchy, Find References | Retest only |
+| HSLFareServiceFactory | data (writes the agency into FareRuleSet via setAgency(), line 47), co-change | 1 | Find References, co-change (8) | Retest only |
+| HSLFareServiceTest | call (calls HSLFareService), co-change | 1 | Call Hierarchy, co-change (12) | Modify |
+| FareRuleSetTest | call (calls FareRuleSet) | 1 | Find References | Modify |
+| AtlantaFareService | call (uses FareRuleSet, no agency methods) | 1 | Find References | Retest only |
+| OrcaFareService | call (uses FareRuleSet, no agency methods) | 1 | Find References | Retest only |
+| TicketTypeImpl | call (only getFareAttribute()) | 1 | Find References | Retest only |
+| FaresConfiguration | configuration (creates HSLFareServiceFactory for fare config “hsl”, line 76) | 2 | Find References on HSLFareServiceFactory | Retest only |
+| ItineraryFareDataLoader | call (calls fareService::calculateFares, line 22) | 2 | Find References on calculateFares | Retest only |
+| LegImpl | call (uses ItineraryFareDataLoader to show fares to the passenger) | 3 | Find References on ItineraryFareDataLoader, co-change hint | Retest only |
 
 <p align="center">
   <img src="B3_ripple_graph.png" alt="Figure B3. Ripple effect graph of the CIS" width="640">
@@ -178,7 +178,7 @@ So after the fix, the price a passenger sees in the app can change.
 
 **False positive (from Call Hierarchy): AtlantaFareService.getLegPrice() and OrcaFareService.getRidePrice()**. Call Hierarchy lists them under getBestFareAndId(), because both call calculateCost() (AtlantaFareService line 177, OrcaFareService line 492), and calculateCost() calls getBestFareAndId(). But at run time they call it on their own Atlanta or Orca object. Neither class overrides getBestFareAndId(); only HSLFareService (line 43) and DefaultFareService (line 241) define it. So they run DefaultFareService's version, never HSL's code, and my change does not affect them.
 
-**DIS: GTFS agency.txt test data**. Not in my CIS as it did not show in my co-change result and Find References cannot see data files. I found it while reading HSLFareServiceTest (already in the CIS): lines 141 and 183 use the SAME agency object for the route and the rule, so `!=` happens to work and the current test passes. Real GTFS data reads the agency ID from agency.txt and from fare_attributes.txt as separate strings, so `!=` fails there. The code confirms this: FareAttributeMapper.java line 45 (application/src/main/java/org/opentripplanner/gtfs/mapping/) builds the rule's agency as a brand-new new FeedScopedId(..., rhs.getAgencyId()), and HSLFareServiceFactory line 47 copies it into the FareRuleSet. Thus, in production the two agency strings are never the same object and the checks at lines 86 and 164 always fail. Neither Find References on my SIS nor co-change pointed to this mapper, because it only writes the data my SIS reads. To prove the fix, a new test needs agency IDs that are equal but not the same object, e.g. from GTFS test files.
+**DIS: GTFS agency.txt test data**. Not in my CIS as it did not show in the top 15 of my co-change result, and Find References cannot see data files. (My co-change count uses full file paths, so the agency.txt files in the different test-data folders are counted separately, and none of them is high enough to reach the top 15.) I found it while reading HSLFareServiceTest (already in the CIS): lines 141 and 183 use the SAME agency object for the route and the rule, so `!=` happens to work and the current test passes. Real GTFS data reads the agency ID from agency.txt and from fare_attributes.txt as separate strings, so `!=` fails there. The code confirms this: FareAttributeMapper.java line 45 (application/src/main/java/org/opentripplanner/gtfs/mapping/) builds the rule's agency as a brand-new new FeedScopedId(..., rhs.getAgencyId()), and HSLFareServiceFactory line 47 copies it into the FareRuleSet. Thus, in production the two agency strings are very likely to be different objects. When that happens, `!=` is true and the code runs `continue`, so the agency-specific rule is skipped at lines 86 and 164 even when the agency matches. (OTP has a Deduplicator that can merge equal strings, but it is not currently used for agency IDs, so I cannot say "never". A new test that uses separate String objects can confirm this.) Neither Find References on my SIS nor co-change pointed to this mapper, because it only writes the data my SIS reads. To prove the fix, a new test needs agency IDs that are equal but not the same object, e.g. from GTFS test files.
 
 ### B5. SUMMARY
 
