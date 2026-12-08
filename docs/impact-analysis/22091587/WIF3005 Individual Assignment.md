@@ -93,16 +93,16 @@ It compares feed + ID together (`FeedScopedId.equals()`). Used only by Change B 
 
 Tools used:
 
-1. VS Code “Find all references”, “Call Hierarchy” and “TypeHierarchy”
-2. Git History (log –follow, co-change count, blame).
-3. No AI coding assistant was used, so no CIS items are AI-suggested.
+1. VS Code “Find all references”, “Call Hierarchy” and “Type Hierarchy”
+2. Git History (log --follow, co-change count, blame).
+3. Claude (an AI assistant) was used to explain the code and review drafts. All analysis results were obtained from the tools above and checked against the code.
 
 <p align="center">
   <img src="B2_call_hierarchy_getBestFareAndId.png" alt="Call hierarchy on getBestFareAndId" width="300"><br>
   Call hierarchy on getBestFareAndId
 </p>
 
-This shows who calls HSLFareService.getBestFareAndId(). It is called by performSearch(), which is called by calculateFaresForType(), which is called by calculateFares(), all in DefaultFareService (i.e. calculateFares() → calculateFaresForType() → performSearch() → getBestFareAndId()). It also shows calculateCost(), getLegPrice() and getRidePrice() reach the same method. The test methods at the bottom (canCalculateHSLFares, legFares, ...) are the tests that run this code and need to be rerun.
+This shows who calls HSLFareService.getBestFareAndId(). It is called by performSearch(), which is called by calculateFaresForType(), which is called by calculateFares(), all in DefaultFareService (i.e. calculateFares() → calculateFaresForType() → performSearch() → getBestFareAndId()). It also lists calculateCost() (DefaultFareService), with getLegPrice() from AtlantaFareService (line 176) and getRidePrice() from OrcaFareService (line 487) as its callers. These do not actually run HSL's code; see the false positives in B4. The test methods at the bottom (canCalculateHSLFares, legFares, ...) are the tests that run this code and need to be rerun.
 
 <p align="center">
   <img src="B2_type_hierarchy_HSLFareService.png" alt="Type Hierarchy" width="480"><br>
@@ -120,7 +120,7 @@ This shows the method is defined in HSLFareService (1 result) and called from De
 
 <p align="center">
   <img src="B2_git_log_follow.png" alt="Git log --follow" width="640"><br>
-  Git log –follow
+  Git log --follow
 </p>
 
 Command: `git log --follow --oneline -- <path>/HSLFareService.java`<br>
@@ -176,6 +176,8 @@ So after the fix, the price a passenger sees in the app can change.
 
 **False positive:** AtlantaFareService, OrcaFareService, TicketTypeImpl Find References lists them because they use FareRuleSet. But none of them calls FareRuleSet.hasAgencyDefined() or getAgency() (checked with Select-String; the only hit, AtlantaFareService line 211, is Route.getAgency(), not FareRuleSet). I only ADD a method to FareRuleSet, so they are not affected. Example: TicketTypeImpl only calls getFareAttribute() (lines 15, 25, 33).
 
+**False positive (from Call Hierarchy): AtlantaFareService.getLegPrice() and OrcaFareService.getRidePrice()**. Call Hierarchy lists them under getBestFareAndId(), because both call calculateCost() (AtlantaFareService line 177, OrcaFareService line 492), and calculateCost() calls getBestFareAndId(). But at run time they call it on their own Atlanta or Orca object. Neither class overrides getBestFareAndId(); only HSLFareService (line 43) and DefaultFareService (line 241) define it. So they run DefaultFareService's version, never HSL's code, and my change does not affect them.
+
 **DIS: GTFS agency.txt test data**. Not in my CIS as it did not show in my co-change result and Find References cannot see data files. I found it while reading HSLFareServiceTest (already in the CIS): lines 141 and 183 use the SAME agency object for the route and the rule, so `!=` happens to work and the current test passes. Real GTFS data reads the agency ID from agency.txt and from fare_attributes.txt as separate strings, so `!=` fails there. The code confirms this: FareAttributeMapper.java line 45 (application/src/main/java/org/opentripplanner/gtfs/mapping/) builds the rule's agency as a brand-new new FeedScopedId(..., rhs.getAgencyId()), and HSLFareServiceFactory line 47 copies it into the FareRuleSet. Thus, in production the two agency strings are never the same object and the checks at lines 86 and 164 always fail. Neither Find References on my SIS nor co-change pointed to this mapper, because it only writes the data my SIS reads. To prove the fix, a new test needs agency IDs that are equal but not the same object, e.g. from GTFS test files.
 
 ### B5. SUMMARY
@@ -188,7 +190,7 @@ So after the fix, the price a passenger sees in the app can change.
 **Tool 1 – VS Code Find References / Call Hierarchy / Type Hierarchy**
 
 * Strength: Exact. It shows every real caller and the full call chain from getBestFareAndId up to calculateFares.
-* Limitation: Only sees code, not data (missed agency.txt), and cannot tell if a use matters, which gives false positives like TicketTypeImpl.
+* Limitation: Only sees code, not data (missed agency.txt), and cannot tell if a use matters, which gives false positives like TicketTypeImpl. It is also static: it works from method names and inheritance, so it cannot tell which override runs at run time. That is why Call Hierarchy listed Atlanta's getLegPrice() and Orca's getRidePrice() under HSL's getBestFareAndId(), although they run DefaultFareService's version.
 
 **Tool 2 – Git history (log --follow, co-change, blame)**
 
