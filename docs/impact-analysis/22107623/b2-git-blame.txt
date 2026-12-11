@@ -1,0 +1,37 @@
+$ git blame -w -L 58,89 --date=short HighestFareInFreeTransferWindowFareService.java   (file-path column removed)
+1c6c4be8 (Leonard Ehrenfried 2023-05-09) 58     var zero = Money.ofFractionalAmount(currency, 0);
+28e4d853 (Leonard Ehrenfried 2023-03-24) 59     Money cost = zero;
+28e4d853 (Leonard Ehrenfried 2023-03-24) 60     Money currentTransferWindowCost = zero;
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 61     // The initial value of -1 indicates that the free transfer window end time has no
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 62     long freeTransferWindowEndTimeEpochSeconds = -1;
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 63     for (var leg : legs) {
+28e4d853 (Leonard Ehrenfried 2023-03-24) 64       Optional<Money> rideCost = calculateCost(fareType, List.of(leg), fareRules);
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 65 
+92cfcc5b (Thomas Gran        2025-04-14) 66       if (leg.startTime().toEpochSecond() > freeTransferWindowEndTimeEpochSeconds) {
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 67         // free transfer window has expired or has not yet been initialized. Reset som
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 68         // overall cost. This is fine to do if the free transfer window hasn't been in
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 69         // overall cost will be 0.
+28e4d853 (Leonard Ehrenfried 2023-03-24) 70         cost = cost.plus(currentTransferWindowCost);
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 71         // reset current window cost
+28e4d853 (Leonard Ehrenfried 2023-03-24) 72         currentTransferWindowCost = zero;
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 73         // reset transfer window end time to trigger recalculation in next block
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 74         freeTransferWindowEndTimeEpochSeconds = -1;
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 75       }
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 76 
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 77       // recalculate free transfer window if needed
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 78       if (freeTransferWindowEndTimeEpochSeconds == -1) {
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 79         // the new transfer window end time should be calculated by adding the ride's 
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 80         // seconds past the epoch) and the number of equivalent seconds in the free tr
+e8e9a771 (Joel Lappalainen   2025-03-04) 81         freeTransferWindowEndTimeEpochSeconds = leg
+92cfcc5b (Thomas Gran        2025-04-14) 82           .startTime()
+e8e9a771 (Joel Lappalainen   2025-03-04) 83           .plus(freeTransferWindow)
+e8e9a771 (Joel Lappalainen   2025-03-04) 84           .toEpochSecond();
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 85       }
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 86 
+28e4d853 (Leonard Ehrenfried 2023-03-24) 87       currentTransferWindowCost = Money.max(currentTransferWindowCost, rideCost.orElse
+f3ebddbd (Leonard Ehrenfried 2022-07-12) 88     }
+5438fc39 (Leonard Ehrenfried 2023-05-08) 89     cost = cost.plus(currentTransferWindowCost);
+
+$ git show -s --format='%h %ad %an | %s' --date=short f3ebddbd 28e4d853
+f3ebddbde9 2022-07-12 Leonard Ehrenfried | Port Houston Fare calculator
+28e4d853bd 2023-03-24 Leonard Ehrenfried | Use Money type exensively in fare calculation

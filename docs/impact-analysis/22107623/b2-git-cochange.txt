@@ -1,0 +1,19 @@
+$ for c in $(git log --follow --format=%h -- HighestFareInFreeTransferWindowFareService.java); do
+    n=$(git show --name-only --format= $c | wc -l); [ $n -le 30 ] && git show --name-only --format= $c
+  done | basename | sort | uniq -c | sort -rn | head -15
+      9 DefaultFareService.java
+      8 HighestFareInFreeTransferWindowFareServiceTest.java
+      7 SFBayFareServiceImpl.java
+      7 OrcaFareService.java
+      7 FaresIntegrationTest.java
+      7 DefaultFareServiceImpl.java
+      7 AtlantaFareService.java
+      6 OrcaFareServiceTest.java
+      5 HighestFareInFreeTransferWindowFareServiceFactory.java
+      5 DefaultFareServiceFactory.java
+      5 AtlantaFareServiceTest.java
+      4 TimeBasedVehicleRentalFareService.java
+      4 ItineraryFares.java
+      4 HSLFareServiceImpl.java
+      4 FaresFilterTest.java
+# commits touching SIS: 32, of which <=30 files (kept): 22
